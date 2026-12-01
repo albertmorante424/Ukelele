@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { Mic, Keyboard, Square, Gauge, SlidersHorizontal, Wand2 } from 'lucide-react';
-import { AudioEngine, DEFAULT_SETTINGS } from '../audio/audioEngine.js';
+import { useEffect, useRef, useState } from 'react';
+import { Mic, Keyboard, Gauge, SlidersHorizontal, Wand2 } from 'lucide-react';
+import { useAudio, useFrame } from '../audio/EngineContext.jsx';
 import { CHORDS, UKE_STRINGS, NOTE_NAMES, NOTE_NAMES_ES } from '../audio/dsp.js';
 import ChordDiagram from './ChordDiagram.jsx';
 
@@ -8,35 +8,23 @@ const CHORD_KEYS = Object.keys(CHORDS);
 const CHORD_HOTKEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
 
 export default function MicTest() {
-  const engineRef = useRef(null);
-  const [frame, setFrame] = useState(null);
-  const [error, setError] = useState('');
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const { engine, mode, start, settings, updateSettings: update } = useAudio();
+  const frame = useFrame();
   const [history, setHistory] = useState([]);
   const [calibrating, setCalibrating] = useState(false);
   const lastChord = useRef(null);
   const calib = useRef(null);
 
-  if (!engineRef.current) engineRef.current = new AudioEngine();
-  const engine = engineRef.current;
+  useEffect(() => engine.on((f) => {
+    if (calib.current && f) calib.current.push(f.level);
+    if (f?.chord && f.chord !== lastChord.current) setHistory((h) => [f.chord, ...h].slice(0, 10));
+    lastChord.current = f?.chord ?? null;
+  }), [engine]);
 
-  useEffect(() => {
-    const off = engine.on((f) => {
-      setFrame(f);
-      if (calib.current && f) calib.current.push(f.level);
-      if (f?.chord && f.chord !== lastChord.current) {
-        setHistory((h) => [f.chord, ...h].slice(0, 10));
-      }
-      lastChord.current = f?.chord ?? null;
-    });
-    return () => { off(); engine.stop(); };
-  }, [engine]);
-
-  // Teclado: 1-4 cuerdas, Q-I acordes (funciona en ambos modos)
+  // Teclado: 1-4 cuerdas, Q-I acordes
   useEffect(() => {
     const onKey = (e) => {
-      if (e.repeat || e.target.tagName === 'INPUT') return;
-      if (engine.mode === 'off') return;
+      if (e.repeat || e.target.tagName === 'INPUT' || engine.mode === 'off') return;
       const n = Number(e.key);
       if (n >= 1 && n <= 4) engine.pluckString(n - 1);
       const ci = CHORD_HOTKEYS.indexOf(e.key.toLowerCase());
@@ -45,16 +33,6 @@ export default function MicTest() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [engine]);
-
-  const run = useCallback(async (fn) => {
-    setError('');
-    try { await fn(); } catch (e) { setError(e.message); }
-  }, []);
-
-  const update = (patch) => {
-    engine.updateSettings(patch);
-    setSettings((s) => ({ ...s, ...patch }));
-  };
 
   // Calibración: escucha 2 s de silencio y pone el umbral un poco por encima del ruido
   const calibrate = () => {
@@ -70,24 +48,23 @@ export default function MicTest() {
     }, 2000);
   };
 
-  const mode = frame?.mode ?? 'off';
   const on = mode !== 'off';
 
   return (
     <div className="space-y-5">
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
-        <h2 className="text-lg font-semibold">Prueba de micrófono</h2>
+        <h2 className="text-lg font-semibold">Afinador y detector</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">
-          Toca cuerdas sueltas para probar el afinador y rasguea acordes para ver si los reconoce.{' '}
-          <span className="kbd-only">Sin micrófono usa el modo simulación: teclas <Kbd>1</Kbd>–<Kbd>4</Kbd> para las cuerdas y <Kbd>Q</Kbd>–<Kbd>I</Kbd> para los acordes.</span>
-          <span className="touch-only">Sin micrófono usa el modo simulación y pulsa los botones de cuerdas y acordes para oírlos.</span>
+          Toca cuerdas sueltas para afinar y rasguea acordes para ver si los reconoce.{' '}
+          <span className="kbd-only">En simulación: teclas <Kbd>1</Kbd>–<Kbd>4</Kbd> para las cuerdas y <Kbd>Q</Kbd>–<Kbd>I</Kbd> para los acordes.</span>
+          <span className="touch-only">En simulación pulsa los botones de cuerdas y acordes.</span>
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Btn active={mode === 'mic'} onClick={() => run(() => engine.startMic())}><Mic size={18} /> Escuchar micrófono</Btn>
-          <Btn active={mode === 'sim'} onClick={() => run(() => engine.startSim())}><Keyboard size={18} /> Modo simulación</Btn>
-          {on && <Btn onClick={() => engine.stop()}><Square size={16} /> Parar</Btn>}
-        </div>
-        {error && <p className="mt-3 rounded-lg bg-red-950/60 px-3 py-2 text-sm text-red-300">{error}</p>}
+        {!on && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Btn active onClick={() => start('mic')}><Mic size={18} /> Escuchar micrófono</Btn>
+            <Btn onClick={() => start('sim')}><Keyboard size={18} /> Simulación</Btn>
+          </div>
+        )}
         <LevelMeter level={frame?.level ?? 0} threshold={settings.rmsThreshold} active={frame?.active} />
       </section>
 
@@ -98,14 +75,17 @@ export default function MicTest() {
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><SlidersHorizontal size={18} /> Sensibilidad</h3>
-        <div className="mt-4 grid gap-5 sm:grid-cols-3">
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
           <Slider label="Umbral de volumen" value={settings.rmsThreshold} min={0.002} max={0.08} step={0.001}
             fmt={(v) => v.toFixed(3)} onChange={(v) => update({ rmsThreshold: v })} />
           <Slider label="Confianza mínima de acorde" value={settings.chordMinScore} min={0.6} max={0.97} step={0.01}
             fmt={(v) => `${Math.round(v * 100)} %`} onChange={(v) => update({ chordMinScore: v })} />
           <Slider label="Estabilidad (fotogramas)" value={settings.chordStableFrames} min={2} max={15} step={1}
             fmt={(v) => v} onChange={(v) => update({ chordStableFrames: v })} />
+          <Slider label="Compensación de latencia (ritmo)" value={settings.latencyMs} min={0} max={250} step={5}
+            fmt={(v) => `${v} ms`} onChange={(v) => update({ latencyMs: v })} />
         </div>
+        <p className="mt-2 text-xs text-zinc-500">Si en los ejercicios de ritmo te marca siempre «tarde» aunque vayas a tiempo, sube la compensación de latencia.</p>
         <button onClick={calibrate} disabled={mode !== 'mic' || calibrating}
           className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-zinc-800 px-4 text-sm font-medium hover:bg-zinc-700 disabled:opacity-40">
           <Wand2 size={16} /> {calibrating ? 'Escuchando silencio…' : 'Calibrar ruido ambiente (2 s en silencio)'}

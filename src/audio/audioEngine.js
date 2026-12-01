@@ -1,8 +1,10 @@
-// Motor de audio: micrófono (o simulación) → AnalyserNode → afinador YIN + detector de acordes FFT.
+// Motor de audio: micrófono (o simulación) → analizadores → afinador YIN, detector de acordes FFT
+// y detector de rasgueos (onsets) para los ejercicios de ritmo.
 import { yin, rms, noteInfo, nearestString, chromaFromSpectrum, matchChords, chordFrequencies, UKE_STRINGS } from './dsp.js';
 
 const FFT_SIZE = 8192;     // ~5,9 Hz por bin a 48 kHz: suficiente para separar semitonos desde Do4
 const YIN_WINDOW = 3072;   // ~64 ms de señal para el afinador
+const ONSET_WINDOW = 512;  // ~11 ms: ventana corta para detectar el ataque del rasgueo
 
 export const DEFAULT_SETTINGS = {
   rmsThreshold: 0.012,     // umbral de volumen: por debajo se ignora (ruido ambiente)
@@ -11,6 +13,9 @@ export const DEFAULT_SETTINGS = {
   chordMargin: 0.06,       // ventaja mínima sobre el segundo candidato
   chordStableFrames: 5,    // fotogramas seguidos iguales antes de confirmar
   chromaSmoothing: 0.35,   // 0 = sin memoria, 1 = congelado
+  onsetRatio: 1.6,         // cuánto tiene que subir el volumen de golpe para contar un rasgueo
+  latencyMs: 40,           // compensación del retraso del micrófono en los ejercicios de ritmo
+  metronomeVolume: 0.5,
 };
 
 export class AudioEngine {
@@ -24,6 +29,8 @@ export class AudioEngine {
     this._candidate = null;
     this._candidateCount = 0;
     this._stableChord = null;
+    this._shortHist = [0, 0, 0, 0];
+    this._lastOnset = 0;
     this._raf = 0;
   }
 
@@ -40,22 +47,43 @@ export class AudioEngine {
     Object.assign(this.settings, patch);
   }
 
+  get now() {
+    return this.ctx ? this.ctx.currentTime : 0;
+  }
+
   async _ensureContext() {
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new Ctx({ latencyHint: 'interactive' });
-      this.analyser = this.ctx.createAnalyser();
+      const ctx = (this.ctx = new Ctx({ latencyHint: 'interactive' }));
+      // Entrada común: micrófono y sintetizador entran aquí
+      this.input = ctx.createGain();
+
+      this.analyser = ctx.createAnalyser();
       this.analyser.fftSize = FFT_SIZE;
       this.analyser.smoothingTimeConstant = 0.2;
       this.analyser.minDecibels = -100;
       this.analyser.maxDecibels = -10;
+      this.input.connect(this.analyser);
+
+      // Ruta de detección de rasgueos: paso bajo de 4º orden a 1,2 kHz.
+      // El clic del metrónomo (3–4 kHz) queda casi eliminado y no cuenta como rasgueo.
+      const lp1 = ctx.createBiquadFilter();
+      const lp2 = ctx.createBiquadFilter();
+      lp1.type = lp2.type = 'lowpass';
+      lp1.frequency.value = lp2.frequency.value = 1200;
+      this.onsetAnalyser = ctx.createAnalyser();
+      this.onsetAnalyser.fftSize = 1024;
+      this.input.connect(lp1).connect(lp2).connect(this.onsetAnalyser);
+
       this.timeBuf = new Float32Array(FFT_SIZE);
       this.freqBuf = new Float32Array(FFT_SIZE / 2);
-      // Bus de la simulación: va al analizador y a los altavoces
-      this.synthBus = this.ctx.createGain();
+      this.onsetBuf = new Float32Array(1024);
+
+      // Sintetizador de la simulación: va al detector y a los altavoces
+      this.synthBus = ctx.createGain();
       this.synthBus.gain.value = 0.6;
-      this.synthBus.connect(this.analyser);
-      this.synthBus.connect(this.ctx.destination);
+      this.synthBus.connect(this.input);
+      this.synthBus.connect(ctx.destination);
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume();
   }
@@ -77,12 +105,12 @@ export class AudioEngine {
         : `No se pudo abrir el micrófono (${e.name}).`);
     }
     this.micSource = this.ctx.createMediaStreamSource(this.stream);
-    this.micSource.connect(this.analyser);
+    this.micSource.connect(this.input);
     this.mode = 'mic';
     this._loop();
   }
 
-  /** Modo simulación: sin micrófono, el teclado/clics generan sonido sintético que pasa por el mismo detector. */
+  /** Modo simulación: sin micrófono, los botones generan sonido sintético que pasa por el mismo detector. */
   async startSim() {
     await this._ensureContext();
     this.stopMic();
@@ -126,9 +154,31 @@ export class AudioEngine {
     this.pluck(UKE_STRINGS[index].freq);
   }
 
-  /** Rasgueo hacia abajo de un acorde (de la 4ª a la 1ª cuerda). */
-  strum(chordKey) {
-    chordFrequencies(chordKey).forEach((f, i) => this.pluck(f, i * 0.02, 0.25));
+  /** Rasgueo de un acorde. Hacia abajo: de la 4ª a la 1ª cuerda; hacia arriba: al revés. */
+  strum(chordKey = 'C', up = false, delay = 0) {
+    const freqs = chordFrequencies(chordKey);
+    (up ? [...freqs].reverse() : freqs).forEach((f, i) => this.pluck(f, delay + i * 0.018, up ? 0.18 : 0.25));
+  }
+
+  /** Prepara el audio sin escuchar (para demos y metrónomo). Llamar desde un toque del usuario. */
+  ensure() {
+    return this._ensureContext();
+  }
+
+  /** Clic de metrónomo en el instante `time` (reloj de audio). Solo va a los altavoces. */
+  click(time, accent = false) {
+    if (!this.ctx || this.settings.metronomeVolume <= 0) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = accent ? 4200 : 3200;
+    const v = this.settings.metronomeVolume * (accent ? 0.5 : 0.3);
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(v, time + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
+    osc.connect(g).connect(this.ctx.destination);
+    osc.start(time);
+    osc.stop(time + 0.05);
   }
 
   _loop() {
@@ -143,12 +193,25 @@ export class AudioEngine {
   _analyse() {
     const { analyser, timeBuf, freqBuf, settings: S } = this;
     const sr = this.ctx.sampleRate;
+    const now = this.ctx.currentTime;
     analyser.getFloatTimeDomainData(timeBuf);
     analyser.getFloatFrequencyData(freqBuf);
+    this.onsetAnalyser.getFloatTimeDomainData(this.onsetBuf);
 
     const win = timeBuf.subarray(FFT_SIZE - YIN_WINDOW);
     const level = rms(win);
     const active = level >= S.rmsThreshold;
+
+    // Rasgueo: subida brusca del volumen (filtrado) respecto a los últimos fotogramas
+    const short = rms(this.onsetBuf.subarray(1024 - ONSET_WINDOW));
+    const floor = Math.min(...this._shortHist);
+    let onset = false;
+    if (short > S.rmsThreshold * 1.5 && short > floor * S.onsetRatio && now - this._lastOnset > 0.09) {
+      onset = true;
+      this._lastOnset = now;
+    }
+    this._shortHist.push(short);
+    this._shortHist.shift();
 
     // Afinador / nota suelta
     let pitch = null;
@@ -172,10 +235,14 @@ export class AudioEngine {
     else if (!active) this._stableChord = null;
 
     const maxC = Math.max(...this._chroma) || 1;
+    const latency = this.mode === 'mic' ? S.latencyMs / 1000 : 0.012;
     return {
       mode: this.mode,
+      now,
       level,
       active,
+      onset,
+      onsetTime: onset ? now - latency : null,
       pitch,
       chroma: Array.from(this._chroma, (v) => v / maxC),
       ranking,

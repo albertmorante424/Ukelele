@@ -1,4 +1,4 @@
-# Ukelele Trainer — Fase 1: motor de audio
+# Ukelele Trainer
 
 App web local estilo Yousician para ukelele (afinación G4-C4-E4-A4). Esta fase incluye el motor de audio y una pantalla de prueba de micrófono para comprobar que detecta bien tu ukelele antes de construir las lecciones y el modo canciones.
 
@@ -37,3 +37,15 @@ Alternativa sin servidor: `npm run build` genera `dist/index.html`, un único ar
 4. Si confunde acordes parecidos (Am↔C, Em↔G), sube «Confianza mínima» o «Estabilidad».
 
 Con esos resultados ajustamos tolerancias y pasamos a la Fase 2: lecciones por niveles.
+
+## Fase 2: clases por niveles
+
+| Archivo | Qué hace |
+|---|---|
+| `src/lessons/lessons.js` | Contenido: 3 niveles y 19 lecciones (teoría, quiz, postura, afinación, acordes, cambios cronometrados, ritmo) |
+| `src/lessons/steps.jsx` | Pasos interactivos: info, quiz, checklist, afinar, acorde, cambios |
+| `src/lessons/RhythmStep.jsx` | Ritmo con metrónomo visual y sonoro, corcheas ↓↑, precisión y tendencia (adelantada/tarde) |
+| `src/lessons/judge.js` | Detecta cada rasgueo y juzga qué acorde sonó |
+| `src/lessons/progress.js` | Progreso y estrellas en el móvil (localStorage) |
+
+El clic del metrónomo va a 3–4 kHz y la detección de rasgueos filtra por encima de 1,2 kHz, para que el propio metrónomo no cuente como rasgueo.
