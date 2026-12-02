@@ -49,3 +49,13 @@ Con esos resultados ajustamos tolerancias y pasamos a la Fase 2: lecciones por n
 | `src/lessons/progress.js` | Progreso y estrellas en el móvil (localStorage) |
 
 El clic del metrónomo va a 3–4 kHz y la detección de rasgueos filtra por encima de 1,2 kHz, para que el propio metrónomo no cuente como rasgueo.
+
+## Canciones
+
+| Archivo | Qué hace |
+|---|---|
+| `src/songs/songs.js` | Canciones (solo acordes y estructura, sin letra) y su tutorial paso a paso |
+| `src/songs/SongPlayer.jsx` | Pista estilo Yousician en canvas: acordes y flechas hacia la línea de impacto, velocidad 50–100 %, bucle por sección, modo fácil, Perfecto/Bien/Fallo, racha, estrellas y récord |
+| `src/songs/SongsHome.jsx` | Lista de canciones |
+
+Para añadir una canción: un objeto más en `SONGS` con `bpm`, `pattern`, `sections` (compases con su acorde) y `tutorial`.

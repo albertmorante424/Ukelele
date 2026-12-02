@@ -6,8 +6,11 @@ import AudioBar from './components/AudioBar.jsx';
 import LessonsHome from './lessons/LessonsHome.jsx';
 import LessonPlayer from './lessons/LessonPlayer.jsx';
 import { useProgress } from './lessons/progress.js';
+import SongsHome from './songs/SongsHome.jsx';
+import SongPlayer from './songs/SongPlayer.jsx';
+import { findSong } from './songs/songs.js';
 
-// Rutas por #hash: #clases · #afinador · #leccion-1-3
+// Rutas por #hash: #clases · #afinador · #leccion-1-3 · #canciones · #cancion-riptide (tutorial) · #tocar-riptide (pista)
 const readHash = () => location.hash.slice(1) || 'clases';
 
 function Shell() {
@@ -23,11 +26,14 @@ function Shell() {
 
   const go = (r) => { location.hash = r; };
   const lessonId = route.startsWith('leccion-') ? route.slice(8) : null;
-  const tab = lessonId ? 'clases' : route;
+  const tutorialSong = route.startsWith('cancion-') ? findSong(route.slice(8)) : null;
+  const playSong = route.startsWith('tocar-') ? findSong(route.slice(6)) : null;
+  const fullScreen = lessonId || tutorialSong || playSong;
+  const tab = lessonId ? 'clases' : tutorialSong || playSong ? 'canciones' : route;
 
   return (
     <div className="min-h-screen pb-24">
-      {!lessonId && (
+      {!fullScreen && (
         <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 px-5 py-3 backdrop-blur">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <h1 className="text-xl font-bold tracking-tight">Ukelele</h1>
@@ -42,18 +48,19 @@ function Shell() {
           <LessonPlayer key={lessonId} id={lessonId} progress={progress} onExit={() => go('clases')} onOpen={(id) => go(`leccion-${id}`)} />
         ) : tab === 'afinador' ? (
           <MicTest />
+        ) : tutorialSong ? (
+          <LessonPlayer key={tutorialSong.id} lesson={tutorialSong.tutorial} progress={progress} exitLabel="Volver a canciones"
+            onExit={() => go('canciones')} nextAction={{ label: 'Tocar con la pista', onClick: () => go(`tocar-${tutorialSong.id}`) }} />
+        ) : playSong ? (
+          <SongPlayer key={playSong.id} songId={playSong.id} onExit={() => go('canciones')} />
         ) : tab === 'canciones' ? (
-          <div className="py-16 text-center text-zinc-400">
-            <Music size={40} className="mx-auto mb-3" />
-            <p className="text-lg font-semibold text-zinc-200">Canciones</p>
-            <p>Llegan en la fase 3, con la pista estilo Yousician.</p>
-          </div>
+          <SongsHome progress={progress} onTutorial={(id) => go(`cancion-${id}`)} onPlay={(id) => go(`tocar-${id}`)} />
         ) : (
           <LessonsHome progress={progress} onOpen={(id) => go(`leccion-${id}`)} />
         )}
       </main>
 
-      {!lessonId && (
+      {!fullScreen && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
           <div className="mx-auto grid max-w-3xl grid-cols-3">
             {[['clases', 'Clases', GraduationCap], ['afinador', 'Afinador', Gauge], ['canciones', 'Canciones', Music]].map(([id, label, Icon]) => (

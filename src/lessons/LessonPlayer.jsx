@@ -5,10 +5,12 @@ import { InfoStep, QuizStep, ChecklistStep, TuneStep, ChordStep, ChangesStep, Pr
 import RhythmStep from './RhythmStep.jsx';
 
 const STEP = { info: InfoStep, quiz: QuizStep, checklist: ChecklistStep, tune: TuneStep, chord: ChordStep, changes: ChangesStep, rhythm: RhythmStep };
-const AUTO = new Set(['info', 'quiz', 'checklist']); // estos pasan directamente sin pantalla de «¡Bien!»
+const AUTO = new Set(['info', 'quiz', 'checklist', 'changes', 'rhythm']); // sin pantalla extra de «¡Bien!» (o no puntúan o ya muestran su resultado)
 
-export default function LessonPlayer({ id, progress, onExit, onOpen }) {
-  const lesson = findLesson(id);
+// `lesson` permite reproducir lecciones que no están en la ruta (p. ej. el tutorial de una canción)
+export default function LessonPlayer({ id: routeId, lesson: given, progress, onExit, onOpen, nextAction, exitLabel = 'Volver a las clases' }) {
+  const lesson = given ?? findLesson(routeId);
+  const id = lesson?.id;
   const [i, setI] = useState(0);
   const [results, setResults] = useState([]);
   const [justDone, setJustDone] = useState(null);
@@ -23,7 +25,7 @@ export default function LessonPlayer({ id, progress, onExit, onOpen }) {
   const scored = results.filter((r) => r.stars != null);
   const lessonStars = scored.length ? Math.min(...scored.map((r) => r.stars)) : 3;
   const idx = ALL_LESSONS.findIndex((l) => l.id === id);
-  const next = ALL_LESSONS[idx + 1];
+  const next = given ? null : ALL_LESSONS[idx + 1];
 
   const handleDone = (res) => {
     const all = [...results, res];
@@ -45,7 +47,7 @@ export default function LessonPlayer({ id, progress, onExit, onOpen }) {
   return (
     <div className="mx-auto max-w-xl">
       <div className="sticky top-0 z-10 -mx-5 mb-5 flex items-center gap-3 bg-zinc-950/95 px-5 py-3 backdrop-blur">
-        <button aria-label="Volver a las clases" onClick={onExit} className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-zinc-800">
+        <button aria-label={exitLabel} onClick={onExit} className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-zinc-800">
           <ArrowLeft size={20} />
         </button>
         <div className="min-w-0 flex-1">
@@ -65,8 +67,9 @@ export default function LessonPlayer({ id, progress, onExit, onOpen }) {
           <Stars n={lessonStars} size={36} />
           <p className="text-zinc-400">{lessonStars < 3 ? 'Puedes repetirla cuando quieras para conseguir las 3 estrellas.' : 'Perfecta. ¡A por la siguiente!'}</p>
           <div className="flex flex-col gap-2">
+            {nextAction && <PrimaryBtn onClick={nextAction.onClick}>{nextAction.label}</PrimaryBtn>}
             {next && <PrimaryBtn onClick={() => onOpen(next.id)}>Siguiente: {next.title}</PrimaryBtn>}
-            <GhostBtn onClick={onExit}>Volver a las clases</GhostBtn>
+            <GhostBtn onClick={onExit}>{exitLabel}</GhostBtn>
           </div>
         </div>
       ) : justDone ? (
