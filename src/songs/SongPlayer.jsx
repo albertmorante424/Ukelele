@@ -31,7 +31,7 @@ export default function SongPlayer({ songId, onExit }) {
   const canvas = useRef(null);
 
   const beat = 60 / (song.bpm * tempo);
-  const pattern = easy ? SIMPLE : song.pattern;
+  const pattern = easy ? song.easyPattern ?? SIMPLE : song.pattern;
 
   const start = async () => {
     await engine.ensure();
@@ -237,7 +237,7 @@ export default function SongPlayer({ songId, onExit }) {
             <Toggle on={loop} onClick={() => setLoop(!loop)} icon={Repeat} label="Bucle" />
             <Toggle on={click} onClick={() => setClick(!click)} icon={click ? Volume2 : VolumeX} label="Metrónomo" />
           </div>
-          <p className="text-xs text-zinc-500">{easy ? 'Modo fácil: 4 rasgueos hacia abajo por compás.' : 'Island Strum: ↓ · ↓↑ · ↑↓↑ en cada compás.'} {song.note}</p>
+          <p className="text-xs text-zinc-500">{easy ? song.easyLabel : song.patternLabel} {song.note}</p>
           <NeedsAudio>
             <PrimaryBtn className="w-full" onClick={start}><Play size={18} /> Tocar (cuenta atrás de 4)</PrimaryBtn>
           </NeedsAudio>

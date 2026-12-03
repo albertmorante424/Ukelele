@@ -46,7 +46,7 @@ export default function SongsHome({ progress, onTutorial, onPlay }) {
                 <GraduationCap size={20} className="flex-none text-emerald-400" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">Aprender paso a paso</span>
-                  <span className="text-xs text-zinc-400">{tut ? 'Completado' : '5 pasos · unos 10 min'}</span>
+                  <span className="text-xs text-zinc-400">{tut ? 'Completado' : s.tutorialMeta}</span>
                 </span>
                 {tut && <Stars n={tut.stars} size={14} />}
               </button>
