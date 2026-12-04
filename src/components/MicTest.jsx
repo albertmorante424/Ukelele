@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Keyboard, Gauge, SlidersHorizontal, Wand2 } from 'lucide-react';
+import { Mic, Keyboard, Gauge, SlidersHorizontal, Wand2, Timer } from 'lucide-react';
 import { useAudio, useFrame } from '../audio/EngineContext.jsx';
 import { CHORDS, UKE_STRINGS, NOTE_NAMES, NOTE_NAMES_ES } from '../audio/dsp.js';
 import ChordDiagram from './ChordDiagram.jsx';
+import Metronome from './Metronome.jsx';
 
 const CHORD_KEYS = Object.keys(CHORDS);
 const CHORD_HOTKEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
@@ -65,6 +66,10 @@ export default function MicTest() {
             <Btn onClick={() => start('sim')}><Keyboard size={18} /> Simulación</Btn>
           </div>
         )}
+        <button onClick={() => document.getElementById('metronomo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-emerald-400">
+          <Timer size={16} /> Ir al metrónomo
+        </button>
         <LevelMeter level={frame?.level ?? 0} threshold={settings.rmsThreshold} active={frame?.active} />
       </section>
 
@@ -72,6 +77,8 @@ export default function MicTest() {
         <Tuner pitch={frame?.pitch} engine={engine} on={on} />
         <ChordPanel frame={frame} engine={engine} on={on} history={history} />
       </div>
+
+      <div id="metronomo" className="scroll-mt-20"><Metronome /></div>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
         <h3 className="flex items-center gap-2 font-semibold"><SlidersHorizontal size={18} /> Sensibilidad</h3>

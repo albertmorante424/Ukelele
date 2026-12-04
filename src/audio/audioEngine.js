@@ -166,13 +166,13 @@ export class AudioEngine {
   }
 
   /** Clic de metrónomo en el instante `time` (reloj de audio). Solo va a los altavoces. */
-  click(time, accent = false) {
+  click(time, accent = false, scale = 1) {
     if (!this.ctx || this.settings.metronomeVolume <= 0) return;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.value = accent ? 4200 : 3200;
-    const v = this.settings.metronomeVolume * (accent ? 0.5 : 0.3);
+    const v = this.settings.metronomeVolume * (accent ? 0.5 : 0.3) * scale;
     g.gain.setValueAtTime(0, time);
     g.gain.linearRampToValueAtTime(v, time + 0.001);
     g.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);

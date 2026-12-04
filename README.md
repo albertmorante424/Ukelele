@@ -26,6 +26,7 @@ Alternativa sin servidor: `npm run build` genera `dist/index.html`, un único ar
 | `src/audio/dsp.js` | Funciones puras: YIN (frecuencia fundamental), cromagrama FFT, plantillas y digitaciones de C, Am, F, G, D, Em, A, E7 |
 | `src/audio/audioEngine.js` | Micrófono → AnalyserNode (FFT 8192) → afinador + detector de acordes con umbral RMS, suavizado y estabilidad. Modo simulación con sintetizador |
 | `src/components/MicTest.jsx` | Pantalla de prueba: afinador con aguja, detector de acordes, cromagrama, sensibilidad y calibración de ruido |
+| `src/components/Metronome.jsx` | Metrónomo de la pestaña Afinador: 30–220 BPM, marcar tempo con toques, 2/3/4/6 pulsos, corcheas opcionales y pulso fuerte en el 1 |
 | `src/components/ChordDiagram.jsx` | Diagrama SVG del mástil con número de dedo (reutilizable en las lecciones) |
 | `scripts/test-dsp.mjs` | Prueba offline: `npm run test:dsp` |
 
